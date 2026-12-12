@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PinForge — Bulk Pinterest Pin Tool</title>
+<meta name="description" content="Resize and watermark Pinterest pins in bulk, then check your title and description CSV. Free, private, and fully offline.">
+<style>
+:root{--bg:#141017;--panel:#1f1826;--panel2:#2a2036;--line:#3d2f4f;--text:#f6f0fa;--muted:#b9a8c9;--accent:#e60023;--accent2:#ff4d6d;--ok:#3ddc97;--warn:#ffc24d;--bad:#ff6b81;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#3a1030 0,var(--bg) 55%);color:var(--text);line-height:1.5}
+a{color:var(--accent2)}
+header{padding:2.2rem 1.25rem 1rem;max-width:1180px;margin:auto}
+.logo{font-size:2.4rem;font-weight:800;letter-spacing:-.02em}
+.logo span{color:var(--accent2)}
+.tag{color:var(--muted);max-width:44rem;margin:.35rem 0 0}
+.badges{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem}
+.badge{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:.25rem .75rem;font-size:.85rem;color:var(--muted)}
+main{max-width:1180px;margin:auto;padding:1rem 1.25rem 3rem;display:grid;gap:1.25rem}
+section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1.25rem}
+h2{margin:.1rem 0 .4rem;font-size:1.35rem}
+.sub{color:var(--muted);margin:.2rem 0 1rem}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:1.25rem}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.controls{display:grid;gap:.85rem;align-content:start}
+label{font-size:.9rem;color:var(--muted);display:grid;gap:.3rem}
+input,select,textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:.55rem .7rem;font:inherit;width:100%}
+input[type=color]{padding:.15rem;height:2.4rem}
+input[type=range]{padding:0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
+.check{display:flex;gap:.5rem;align-items:center;color:var(--text)}
+.check input{width:auto}
+button{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:.65rem 1.2rem;font:inherit;font-weight:700;cursor:pointer}
+button:hover{background:var(--accent2)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--accent2)}
+.btnrow{display:flex;gap:.6rem;flex-wrap:wrap}
+.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:2rem 1rem;text-align:center;color:var(--muted);cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent2);background:#2a1626;color:var(--text)}
+.drop strong{color:var(--text);display:block;font-size:1.05rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:1rem;margin-top:1rem}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card img{width:100%;height:220px;object-fit:cover;display:block;background:#0d0a12}
+.card .meta{padding:.6rem .7rem;font-size:.82rem;color:var(--muted);word-break:break-word}
+.card .meta b{color:var(--text);display:block;font-size:.88rem}
+.card .acts{display:flex;gap:.4rem;padding:0 .7rem .7rem}
+.card .acts button{padding:.35rem .8rem;font-size:.85rem}
+.status{font-size:.92rem;color:var(--muted);min-height:1.4em}
+.status b{color:var(--text)}
+textarea{min-height:150px;font-family:ui-monospace,Consolas,monospace;font-size:.88rem}
+table{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:1rem}
+th,td{border-bottom:1px solid var(--line);padding:.5rem .55rem;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.pill{display:inline-block;border-radius:999px;padding:.05rem .55rem;font-size:.78rem;font-weight:700}
+.pill.ok{background:#123528;color:var(--ok)}
+.pill.warn{background:#3d2f10;color:var(--warn)}
+.pill.bad{background:#3d1620;color:var(--bad)}
+.summary{display:flex;gap:1.2rem;flex-wrap:wrap;margin-top:.8rem;color:var(--muted)}
+.summary b{color:var(--text);font-size:1.15rem}
+footer{max-width:1180px;margin:auto;padding:0 1.25rem 2.5rem;color:var(--muted);font-size:.9rem}
+:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Pin<span>Forge</span></div>
+  <p class="tag">Bulk Pinterest pin tool: resize a whole batch to pin size, stamp your watermark, download everything as one ZIP — then check your title &amp; description CSV before you upload. Everything runs in your browser; your images never leave your device.</p>
+  <div class="badges"><span class="badge">100% offline</span><span class="badge">No uploads</span><span class="badge">No sign-up</span><span class="badge">Free &amp; open source</span></div>
+</header>
+<main>
+<section aria-labelledby="h-images">
+  <h2 id="h-images">1 · Resize &amp; watermark pins</h2>
+  <p class="sub">Drop images, pick a pin size, forge. Standard pins are 1000 × 1500 (2:3); Idea Pins are 1080 × 1920 (9:16).</p>
+  <div class="grid">
+    <div class="controls">
+      <label>Pin size
+        <select id="size">
+          <option value="1000x1500" selected>Standard pin — 1000 × 1500 (2:3)</option>
+          <option value="1080x1920">Idea Pin — 1080 × 1920 (9:16)</option>
+          <option value="1000x1000">Square pin — 1000 × 1000 (1:1)</option>
+          <option value="1000x2100">Long pin — 1000 × 2100 (1:2.1)</option>
+          <option value="custom">Custom…</option>
+        </select>
+      </label>
+      <div class="row" id="customRow" hidden>
+        <label>Width (px)<input id="customW" type="number" min="50" max="4000" value="1000"></label>
+        <label>Height (px)<input id="customH" type="number" min="50" max="6000" value="1500"></label>
+      </div>
+      <label>Fit mode
+        <select id="fit">
+          <option value="fill" selected>Fill — crop to size (no bars)</option>
+          <option value="pad">Pad — whole image, coloured bars</option>
+          <option value="blur">Pad — whole image, blurred background</option>
+        </select>
+      </label>
+      <label id="padRow" hidden>Bar colour<input id="padColor" type="color" value="#141017"></label>
+      <label>Output format
+        <select id="format">
+          <option value="image/jpeg" selected>JPEG (smallest)</option>
+          <option value="image/png">PNG (lossless)</option>
+          <option value="image/webp">WebP</option>
+        </select>
+      </label>
+      <label>Quality <span id="qualityVal">90%</span><input id="quality" type="range" min="40" max="100" value="90"></label>
+      <label>Filename suffix<input id="suffix" type="text" value="-pin" maxlength="40"></label>
+      <hr style="border-color:var(--line);width:100%">
+      <label class="check"><input id="wmOn" type="checkbox"> Add watermark</label>
+      <div id="wmFields" hidden style="display:grid;gap:.85rem">
+        <label>Watermark text<input id="wmText" type="text" placeholder="@yourhandle" maxlength="80"></label>
+        <div class="row">
+          <label>Position
+            <select id="wmPos">
+              <option value="bottom-right" selected>Bottom right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="bottom-center">Bottom centre</option>
+              <option value="top-right">Top right</option>
+              <option value="top-left">Top left</option>
+              <option value="center">Centre</option>
+            </select>
+          </label>
+          <label>Colour<input id="wmColor" type="color" value="#ffffff"></label>
+        </div>
+        <label>Opacity <span id="wmOpacityVal">75%</span><input id="wmOpacity" type="range" min="10" max="100" value="75"></label>
+        <label>Size <span id="wmSizeVal">4%</span> of width<input id="wmSize" type="range" min="2" max="12" value="4"></label>
+        <label class="check"><input id="wmPill" type="checkbox" checked> Dark pill behind text (readable on any image)</label>
+      </div>
+      <div class="btnrow">
+        <button id="forge" disabled>Forge pins</button>
+        <button id="zip" class="ghost" disabled>Download all (.zip)</button>
+        <button id="clear" class="ghost" disabled>Clear</button>
+      </div>
+      <p class="status" id="imgStatus" role="status"></p>
+    </div>
+    <div>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add images">
+        <strong>Drop images here, or click to choose</strong>
+        JPG, PNG, WebP, GIF, AVIF — as many as you like. Processed locally, nothing is uploaded.
+      </div>
+      <input id="fileInput" type="file" accept="image/*" multiple hidden>
+      <div class="cards" id="cards"></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-csv">
+  <h2 id="h-csv">2 · Title &amp; description CSV checker</h2>
+  <p class="sub">Paste or load the CSV you plan to bulk-upload. PinForge checks Pinterest's limits — titles up to <b>100 characters</b>, descriptions up to <b>500</b> — plus missing fields, duplicate titles, and broken links. Column names are matched flexibly (<code>title</code>, <code>description</code>, <code>link</code>/<code>url</code>, <code>board</code>, <code>image</code>).</p>
+  <label>CSV content
+    <textarea id="csvText" spellcheck="false" placeholder="title,description,link,board&#10;10 Cozy Reading Nooks,Small corners that feel like a hug…,https://example.com/nooks,Home Ideas"></textarea>
+  </label>
+  <div class="btnrow" style="margin-top:.8rem">
+    <button id="checkCsv">Check CSV</button>
+    <button id="loadCsv" class="ghost">Load .csv file…</button>
+    <input id="csvFile" type="file" accept=".csv,text/csv" hidden>
+    <button id="template" class="ghost">Download template</button>
+    <button id="sample" class="ghost">Try a sample</button>
+    <button id="cleaned" class="ghost" disabled>Download cleaned CSV</button>
+    <button id="report" class="ghost" disabled>Download report</button>
+  </div>
+  <label class="check" style="margin-top:.8rem"><input id="dedupe" type="checkbox" checked> Cleaned CSV: drop duplicate titles and fully empty rows, trim whitespace</label>
+  <div class="summary" id="csvSummary" role="status"></div>
+  <div style="overflow-x:auto"><table id="csvTable" hidden>
+    <thead><tr><th>#</th><th>Title</th><th>Title chars</th><th>Desc. chars</th><th>Link</th><th>Result</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+</main>
+<footer>PinForge is free and open source (MIT). It runs entirely in this page — close the tab and nothing of yours remains anywhere. Made by <a href="https://github.com/noctsaku">Sakura (@noctsaku)</a>.</footer>
+
+<script>
+"use strict";
+// === PINFORGE CORE START ===
+// Pure helpers with no DOM access, so the test suite can extract and run them in Node.
+const PinForgeCore = (() => {
+  const TITLE_LIMIT = 100;
+  const DESCRIPTION_LIMIT = 500;
+
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], field = "", inQuotes = false;
+    const src = String(text == null ? "" : text).replace(/^\uFEFF/, "");
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (src[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else field += c;
+      } else if (c === '"') {
+        if (field === "") inQuotes = true;
+        else field += c;
+      } else if (c === ",") {
+        row.push(field); field = "";
+      } else if (c === "\n" || c === "\r") {
+        if (c === "\r" && src[i + 1] === "\n") i++;
+        row.push(field); field = "";
+        rows.push(row); row = [];
+      } else field += c;
+    }
+    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function csvEscape(value) {
+    const s = String(value == null ? "" : value);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function toCSV(rows) {
+    return rows.map(r => r.map(csvEscape).join(",")).join("\r\n") + "\r\n";
+  }
+
+  const HEADER_ALIASES = {
+    title: ["title", "pin title", "name", "headline"],
+    description: ["description", "desc", "pin description", "caption"],
+    link: ["link", "url", "destination", "destination url", "website"],
+    board: ["board", "board name"],
+    image: ["image", "image url", "media", "file", "filename", "image file"]
+  };
+
+  function mapHeaders(headerRow) {
+    const map = {};
+    headerRow.forEach((h, i) => {
+      const key = String(h).trim().toLowerCase();
+      for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
+        if (aliases.includes(key) && map[field] === undefined) map[field] = i;
+      }
+    });
+    return map;
+  }
+
+  function isValidHttpUrl(value) {
+    try {
+      const u = new URL(String(value).trim());
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch { return false; }
+  }
+
+  // rows: array of arrays including the header row. Returns one result per data row.
+  function validateRows(rows) {
+    if (!rows.length) return { headers: {}, results: [], error: "CSV is empty." };
+    const headers = mapHeaders(rows[0]);
+    if (headers.title === undefined && headers.description === undefined) {
+      return { headers, results: [], error: "No title or description column found. Expected a header row like: title,description,link,board" };
+    }
+    const seenTitles = new Map();
+    const results = [];
+    for (let r = 1; r < rows.length; r++) {
+      const cells = rows[r];
+      const get = f => headers[f] === undefined ? "" : String(cells[headers[f]] == null ? "" : cells[headers[f]]);
+      const title = get("title"), description = get("description"), link = get("link");
+      const issues = [];
+      const isEmpty = cells.every(c => String(c).trim() === "");
+      if (isEmpty) {
+        results.push({ row: r + 1, title: "", titleChars: 0, descChars: 0, link: "", level: "warn", issues: ["Empty row"] });
+        continue;
+      }
+      if (headers.title !== undefined) {
+        if (!title.trim()) issues.push("Missing title");
+        else if (title.length > TITLE_LIMIT) issues.push(`Title is ${title.length} chars (limit ${TITLE_LIMIT})`);
+        else if (title.trim().length < 10) issues.push("Title is very short — add keywords people search for");
+      }
+      if (headers.description !== undefined) {
+        if (!description.trim()) issues.push("Missing description");
+        else if (description.length > DESCRIPTION_LIMIT) issues.push(`Description is ${description.length} chars (limit ${DESCRIPTION_LIMIT})`);
+        else if (description.trim().length < 40) issues.push("Description is short — 100+ chars with keywords works better");
+      }
+      if (headers.link !== undefined) {
+        if (!link.trim()) issues.push("Missing link");
+        else if (!isValidHttpUrl(link)) issues.push("Link is not a valid http(s) URL");
+      }
+      const normTitle = title.trim().toLowerCase();
+      if (normTitle) {
+        if (seenTitles.has(normTitle)) issues.push(`Duplicate title (first on row ${seenTitles.get(normTitle)})`);
+        else seenTitles.set(normTitle, r + 1);
+      }
+      const hard = issues.some(i => /Missing|limit|not a valid|Duplicate/.test(i));
+      results.push({
+        row: r + 1, title, titleChars: title.length, descChars: description.length, link,
+        level: issues.length === 0 ? "ok" : hard ? "bad" : "warn", issues
+      });
+    }
+    return { headers, results, error: null };
+  }
+
+  // Trim every cell; optionally drop empty rows and later duplicate titles.
+  function cleanRows(rows, { dedupe = true } = {}) {
+    if (!rows.length) return rows;
+    const headers = mapHeaders(rows[0]);
+    const seen = new Set();
+    const out = [rows[0].map(h => String(h).trim())];
+    for (let r = 1; r < rows.length; r++) {
+      const cells = rows[r].map(c => String(c == null ? "" : c).trim());
+      if (cells.every(c => c === "")) continue;
+      if (dedupe && headers.title !== undefined) {
+        const key = cells[headers.title].toLowerCase();
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+      }
+      out.push(cells);
+    }
+    return out;
+  }
+
+  // Source rectangle to crop from (fill) and destination rectangle to draw into (pad).
+  function cropRect(srcW, srcH, dstW, dstH) {
+    const scale = Math.max(dstW / srcW, dstH / srcH);
+    const w = dstW / scale, h = dstH / scale;
+    return { x: (srcW - w) / 2, y: (srcH - h) / 2, w, h };
+  }
+  function fitRect(srcW, srcH, dstW, dstH) {
+    const scale = Math.min(dstW / srcW, dstH / srcH);
+    const w = Math.round(srcW * scale), h = Math.round(srcH * scale);
+    return { x: Math.round((dstW - w) / 2), y: Math.round((dstH - h) / 2), w, h };
+  }
+
+  function sanitizeFilename(name, fallback = "pin") {
+    const base = String(name == null ? "" : name)
+      .replace(/\.[a-z0-9]+$/i, "")
+      .replace(/[^\w\- ]+/g, "-")
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 80);
+    return base || fallback;
+  }
+
+  function uniqueName(name, taken) {
+    if (!taken.has(name)) { taken.add(name); return name; }
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : "";
+    for (let i = 2; ; i++) {
+      const candidate = `${stem}-${i}${ext}`;
+      if (!taken.has(candidate)) { taken.add(candidate); return candidate; }
+    }
+  }
+
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      table[n] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // Minimal ZIP writer (stored / no compression — images are already compressed).
+  // files: [{ name: string, data: Uint8Array }] -> Uint8Array
+  function createZip(files) {
+    const encoder = new TextEncoder();
+    const chunks = [], central = [];
+    let offset = 0;
+    for (const file of files) {
+      const nameBytes = encoder.encode(file.name);
+      const crc = crc32(file.data);
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true);
+      local.setUint16(4, 20, true);
+      local.setUint16(6, 0x0800, true); // UTF-8 filenames
+      local.setUint16(8, 0, true);      // stored
+      local.setUint32(14, crc, true);
+      local.setUint32(18, file.data.length, true);
+      local.setUint32(22, file.data.length, true);
+      local.setUint16(26, nameBytes.length, true);
+      chunks.push(new Uint8Array(local.buffer), nameBytes, file.data);
+
+      const cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true);
+      cen.setUint16(4, 20, true);
+      cen.setUint16(6, 20, true);
+      cen.setUint16(8, 0x0800, true);
+      cen.setUint32(16, crc, true);
+      cen.setUint32(20, file.data.length, true);
+      cen.setUint32(24, file.data.length, true);
+      cen.setUint16(28, nameBytes.length, true);
+      cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), nameBytes);
+      offset += 30 + nameBytes.length + file.data.length;
+    }
+    const centralSize = central.reduce((n, c) => n + c.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    const all = [...chunks, ...central, new Uint8Array(end.buffer)];
+    const out = new Uint8Array(all.reduce((n, c) => n + c.length, 0));
+    let pos = 0;
+    for (const c of all) { out.set(c, pos); pos += c.length; }
+    return out;
+  }
+
+  function formatBytes(n) {
+    if (!Number.isFinite(n) || n < 0) return "—";
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  return { TITLE_LIMIT, DESCRIPTION_LIMIT, parseCSV, toCSV, csvEscape, mapHeaders, isValidHttpUrl, validateRows, cleanRows, cropRect, fitRect, sanitizeFilename, uniqueName, crc32, createZip, formatBytes };
+})();
+if (typeof globalThis !== "undefined") globalThis.PinForgeCore = PinForgeCore;
+// === PINFORGE CORE END ===
+
+// ---- UI (browser only) ----
+const $ = id => document.getElementById(id);
+const C = PinForgeCore;
+const items = []; // {id,name,img,url,w,h,outBlob,outUrl,outName}
+let nextId = 1;
+let lastCsvRows = null, lastCsvCheck = null;
+
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function targetSize() {
+  if ($("size").value === "custom") {
+    const w = Math.min(4000, Math.max(50, parseInt($("customW").value, 10) || 1000));
+    const h = Math.min(6000, Math.max(50, parseInt($("customH").value, 10) || 1500));
+    return { w, h };
+  }
+  const [w, h] = $("size").value.split("x").map(Number);
+  return { w, h };
+}
+
+function refreshButtons() {
+  $("forge").disabled = items.length === 0;
+  $("clear").disabled = items.length === 0;
+  $("zip").disabled = !items.some(i => i.outBlob);
+}
+
+function renderCards() {
+  const wrap = $("cards");
+  wrap.innerHTML = "";
+  for (const item of items) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const img = document.createElement("img");
+    img.src = item.outUrl || item.url;
+    img.alt = item.name;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const title = document.createElement("b");
+    title.textContent = item.outName || item.name;
+    meta.appendChild(title);
+    const detail = document.createElement("span");
+    detail.textContent = item.outBlob
+      ? `${item.w}×${item.h} → forged · ${C.formatBytes(item.outBlob.size)}`
+      : `${item.w}×${item.h} · ${C.formatBytes(item.fileSize)}`;
+    meta.appendChild(detail);
+    const acts = document.createElement("div");
+    acts.className = "acts";
+    if (item.outBlob) {
+      const dl = document.createElement("button");
+      dl.textContent = "Download";
+      dl.addEventListener("click", () => download(item.outBlob, item.outName));
+      acts.appendChild(dl);
+    }
+    const rm = document.createElement("button");
+    rm.className = "ghost";
+    rm.textContent = "Remove";
+    rm.addEventListener("click", () => {
+      URL.revokeObjectURL(item.url);
+      if (item.outUrl) URL.revokeObjectURL(item.outUrl);
+      items.splice(items.indexOf(item), 1);
+      renderCards(); refreshButtons(); updateImgStatus();
+    });
+    acts.appendChild(rm);
+    card.append(img, meta, acts);
+    wrap.appendChild(card);
+  }
+}
+
+function updateImgStatus(extra) {
+  const forged = items.filter(i => i.outBlob).length;
+  $("imgStatus").innerHTML = items.length
+    ? `<b>${items.length}</b> image${items.length === 1 ? "" : "s"} loaded${forged ? ` · <b>${forged}</b> forged` : ""}${extra ? " · " + extra : ""}`
+    : (extra || "");
+}
+
+async function addFiles(fileList) {
+  const files = [...fileList].filter(f => f.type.startsWith("image/"));
+  if (!files.length) { updateImgStatus("No image files found in that drop."); return; }
+  let failed = 0;
+  for (const file of files) {
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = url;
+      });
+      items.push({ id: nextId++, name: file.name, fileSize: file.size, img, url, w: img.naturalWidth, h: img.naturalHeight, outBlob: null, outUrl: null, outName: null });
+    } catch { failed++; }
+  }
+  renderCards(); refreshButtons();
+  updateImgStatus(failed ? `${failed} file(s) could not be read` : "");
+}
+
+function drawWatermark(ctx, W, H) {
+  const text = $("wmText").value.trim();
+  if (!$("wmOn").checked || !text) return;
+  const fontPx = Math.max(14, Math.round(W * Number($("wmSize").value) / 100));
+  ctx.save();
+  ctx.font = `700 ${fontPx}px system-ui, sans-serif`;
+  ctx.globalAlpha = Number($("wmOpacity").value) / 100;
+  const pad = Math.round(W * 0.035);
+  const tw = ctx.measureText(text).width;
+  const pos = $("wmPos").value;
+  let x, y;
+  if (pos.endsWith("left")) x = pad;
+  else if (pos.endsWith("right")) x = W - pad - tw;
+  else x = (W - tw) / 2;
+  if (pos.startsWith("top")) y = pad + fontPx;
+  else if (pos === "center") y = H / 2 + fontPx / 3;
+  else y = H - pad;
+  if ($("wmPill").checked) {
+    const px = fontPx * 0.55, py = fontPx * 0.38;
+    ctx.fillStyle = "rgba(10,6,16,0.55)";
+    ctx.beginPath();
+    ctx.roundRect(x - px, y - fontPx - py / 2, tw + px * 2, fontPx + py * 1.6, fontPx * 0.6);
+    ctx.fill();
+  }
+  ctx.fillStyle = $("wmColor").value;
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+async function forgeOne(item, taken) {
+  const { w: W, h: H } = targetSize();
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const fit = $("fit").value;
+  if (fit === "fill") {
+    const r = C.cropRect(item.w, item.h, W, H);
+    ctx.drawImage(item.img, r.x, r.y, r.w, r.h, 0, 0, W, H);
+  } else {
+    if (fit === "blur") {
+      const r = C.cropRect(item.w, item.h, W, H);
+      ctx.save();
+      ctx.filter = "blur(40px) brightness(0.75)";
+      ctx.drawImage(item.img, r.x, r.y, r.w, r.h, -60, -60, W + 120, H + 120);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = $("padColor").value;
+      ctx.fillRect(0, 0, W, H);
+    }
+    const f = C.fitRect(item.w, item.h, W, H);
+    ctx.drawImage(item.img, f.x, f.y, f.w, f.h);
+  }
+  drawWatermark(ctx, W, H);
+  const type = $("format").value;
+  const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, type, Number($("quality").value) / 100));
+  if (!blob) throw new Error("Encoding failed for " + item.name);
+  if (item.outUrl) URL.revokeObjectURL(item.outUrl);
+  item.outBlob = blob;
+  item.outUrl = URL.createObjectURL(blob);
+  item.outName = C.uniqueName(`${C.sanitizeFilename(item.name)}${$("suffix").value.trim()}.${ext}`, taken);
+}
+
+$("forge").addEventListener("click", async () => {
+  $("forge").disabled = true;
+  const taken = new Set();
+  let done = 0;
+  try {
+    for (const item of items) {
+      await forgeOne(item, taken);
+      done++;
+      updateImgStatus(`forging ${done}/${items.length}…`);
+    }
+    const total = items.reduce((n, i) => n + (i.outBlob ? i.outBlob.size : 0), 0);
+    updateImgStatus(`done — total ${C.formatBytes(total)}. Download individually or as one ZIP.`);
+  } catch (err) {
+    updateImgStatus("Something went wrong: " + err.message);
+  }
+  renderCards(); refreshButtons();
+});
+
+$("zip").addEventListener("click", async () => {
+  const forged = items.filter(i => i.outBlob);
+  if (!forged.length) return;
+  $("zip").disabled = true;
+  try {
+    const files = [];
+    for (const item of forged) files.push({ name: item.outName, data: new Uint8Array(await item.outBlob.arrayBuffer()) });
+    download(new Blob([C.createZip(files)], { type: "application/zip" }), "pinforge-pins.zip");
+    updateImgStatus(`ZIP with ${files.length} pin(s) downloaded.`);
+  } finally { refreshButtons(); }
+});
+
+$("clear").addEventListener("click", () => {
+  for (const item of items) { URL.revokeObjectURL(item.url); if (item.outUrl) URL.revokeObjectURL(item.outUrl); }
+  items.length = 0;
+  renderCards(); refreshButtons(); updateImgStatus();
+});
+
+const drop = $("drop");
+drop.addEventListener("click", () => $("fileInput").click());
+drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("fileInput").click(); } });
+$("fileInput").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+document.addEventListener("paste", e => { if (e.clipboardData.files.length) addFiles(e.clipboardData.files); });
+
+$("size").addEventListener("change", () => { $("customRow").hidden = $("size").value !== "custom"; });
+$("fit").addEventListener("change", () => { $("padRow").hidden = $("fit").value !== "pad"; });
+$("quality").addEventListener("input", () => { $("qualityVal").textContent = $("quality").value + "%"; });
+$("wmOn").addEventListener("change", () => { $("wmFields").hidden = !$("wmOn").checked; });
+$("wmOpacity").addEventListener("input", () => { $("wmOpacityVal").textContent = $("wmOpacity").value + "%"; });
+$("wmSize").addEventListener("input", () => { $("wmSizeVal").textContent = $("wmSize").value + "%"; });
+
+// ---- CSV checker ----
+function runCsvCheck() {
+  const rows = C.parseCSV($("csvText").value);
+  const check = C.validateRows(rows);
+  lastCsvRows = rows; lastCsvCheck = check;
+  const summary = $("csvSummary"), table = $("csvTable"), tbody = table.querySelector("tbody");
+  tbody.innerHTML = "";
+  if (check.error) {
+    summary.innerHTML = `<span class="pill bad">Problem</span> ${check.error}`;
+    table.hidden = true;
+    $("cleaned").disabled = true; $("report").disabled = true;
+    return;
+  }
+  const ok = check.results.filter(r => r.level === "ok").length;
+  const warn = check.results.filter(r => r.level === "warn").length;
+  const bad = check.results.filter(r => r.level === "bad").length;
+  summary.innerHTML = `<span><b>${check.results.length}</b> rows</span><span><b>${ok}</b> ready</span><span><b>${warn}</b> warnings</span><span><b>${bad}</b> must fix</span>`;
+  for (const r of check.results) {
+    const tr = document.createElement("tr");
+    const cells = [r.row, r.title || "—", r.titleChars, r.descChars, r.link || "—"];
+    cells.forEach((v, i) => {
+      const td = document.createElement("td");
+      td.textContent = v;
+      if (i === 2 && r.titleChars > C.TITLE_LIMIT) td.style.color = "var(--bad)";
+      if (i === 3 && r.descChars > C.DESCRIPTION_LIMIT) td.style.color = "var(--bad)";
+      tr.appendChild(td);
+    });
+    const td = document.createElement("td");
+    const pill = document.createElement("span");
+    pill.className = "pill " + r.level;
+    pill.textContent = r.level === "ok" ? "Ready" : r.level === "warn" ? "Warning" : "Fix";
+    td.appendChild(pill);
+    if (r.issues.length) {
+      const list = document.createElement("div");
+      list.textContent = r.issues.join("; ");
+      td.appendChild(list);
+    }
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+  table.hidden = check.results.length === 0;
+  $("cleaned").disabled = false;
+  $("report").disabled = false;
+}
+
+$("checkCsv").addEventListener("click", runCsvCheck);
+$("loadCsv").addEventListener("click", () => $("csvFile").click());
+$("csvFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (file) { $("csvText").value = await file.text(); runCsvCheck(); }
+  e.target.value = "";
+});
+$("template").addEventListener("click", () => {
+  download(new Blob([C.toCSV([
+    ["title", "description", "link", "board"],
+    ["Your pin title (max 100 characters)", "Your keyword-rich description (max 500 characters).", "https://example.com/your-page", "Board Name"]
+  ])], { type: "text/csv" }), "pinforge-template.csv");
+});
+$("sample").addEventListener("click", () => {
+  $("csvText").value = [
+    "title,description,link,board",
+    '"10 Cozy Reading Nooks for Small Homes","Small corners, big comfort: window seats, cushion piles and warm lamps that turn any corner into a reading escape.",https://example.com/reading-nooks,Home Ideas',
+    '"10 Cozy Reading Nooks for Small Homes","Same title twice — PinForge will flag this duplicate row for you.",https://example.com/reading-nooks,Home Ideas',
+    '"Short","Too short.",not-a-url,Home Ideas',
+    '"A very long pin title that keeps going and going with far too many keywords stuffed into it for Pinterest to accept at all","This title is over the 100 character limit, so it gets flagged before upload instead of after.",https://example.com/long,Home Ideas'
+  ].join("\n");
+  runCsvCheck();
+});
+$("cleaned").addEventListener("click", () => {
+  if (!lastCsvRows) return;
+  const cleaned = C.cleanRows(lastCsvRows, { dedupe: $("dedupe").checked });
+  download(new Blob([C.toCSV(cleaned)], { type: "text/csv" }), "pins-cleaned.csv");
+});
+$("report").addEventListener("click", () => {
+  if (!lastCsvCheck) return;
+  const rows = [["row", "title", "title_chars", "description_chars", "link", "level", "issues"]];
+  for (const r of lastCsvCheck.results) rows.push([r.row, r.title, r.titleChars, r.descChars, r.link, r.level, r.issues.join("; ")]);
+  download(new Blob([C.toCSV(rows)], { type: "text/csv" }), "pinforge-report.csv");
+});
+</script>
+</body>
+</html>
