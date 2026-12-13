@@ -209,3 +209,31 @@ test("extractProfileData falls back to pin links in raw text", () => {
   assert.equal(pins.length, 1);
   assert.equal(C.extractProfileData("nothing here").pins.length, 0);
 });
+
+test("tagPinsWithBoard fills missing board names only", () => {
+  const pins = [
+    { id: "1", title: "A", board: "" },
+    { id: "2", title: "B", board: "Other" }
+  ];
+  const tagged = C.tagPinsWithBoard(pins, "IRL mommies");
+  assert.equal(tagged[0].board, "IRL mommies");
+  assert.equal(tagged[1].board, "Other");
+  assert.equal(pins[0].board, ""); // originals untouched
+});
+
+test("boardFetchPlan picks biggest unfinished boards, capped", () => {
+  const boards = [
+    { name: "Small", pinCount: 3, url: "https://www.pinterest.com/u/small/" },
+    { name: "Big", pinCount: 271, url: "https://www.pinterest.com/u/big/" },
+    { name: "Done", pinCount: 2, url: "https://www.pinterest.com/u/done/" },
+    { name: "NoUrl", pinCount: 99, url: "" }
+  ];
+  const fetched = [
+    { id: "1", board: "Done" }, { id: "2", board: "Done" },
+    { id: "3", board: "Big" }
+  ];
+  const plan = C.boardFetchPlan(boards, fetched, 15);
+  assert.deepEqual(plan.map(b => b.name), ["Big", "Small"]);
+  assert.equal(C.boardFetchPlan(boards, fetched, 1).length, 1);
+  assert.deepEqual(C.boardFetchPlan([], [], 15), []);
+});
