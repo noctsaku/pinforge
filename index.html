@@ -167,8 +167,8 @@ footer{max-width:1180px;margin:auto;padding:0 1.25rem 2.5rem;color:var(--muted);
 </section>
 <section aria-labelledby="h-profile">
   <h2 id="h-profile">3 · Fetch a profile's pins → CSV + analytics</h2>
-  <p class="sub">Enter any <b>public</b> Pinterest username or profile URL. PinForge fetches the profile page and its RSS feed through public CORS proxies (Pinterest blocks direct browser requests), extracts pin titles, image links, pin links and boards, shows analytics, and exports everything as one CSV.</p>
-  <p class="sub"><b>Honest limits:</b> Pinterest only exposes part of a profile to logged-out visitors, and proxies can fail or rate-limit — so results may be partial, and some titles/descriptions may be missing. If fetching fails, use the paste fallback below: open the profile, view page source (or the RSS feed), copy all, paste it here — parsing then happens locally and always works.</p>
+  <p class="sub">Enter any <b>public</b> Pinterest username or profile URL. PinForge fetches the profile page and its RSS feed through public CORS proxies (Pinterest blocks direct browser requests), then walks each board page it found (biggest first, up to 15) to collect more pins, and extracts pin titles, image links, pin links and boards into analytics and one CSV.</p>
+  <p class="sub"><b>Honest limits:</b> Pinterest only exposes part of a profile to logged-out visitors (first boards, roughly the first 25 pins of a board), and proxies can fail or rate-limit — so results may be partial, and some titles/descriptions may be missing. If fetching fails, use the paste fallback below: open the profile, view page source (or the RSS feed), copy all, paste it here — parsing then happens locally and always works.</p>
   <div class="row" style="grid-template-columns:1fr auto;align-items:end">
     <label>Pinterest username or profile URL<input id="profileInput" type="text" placeholder="Noctzoro  or  https://www.pinterest.com/Noctzoro/"></label>
     <button id="fetchProfile">Fetch pins</button>
@@ -593,13 +593,33 @@ const PinForgeCore = (() => {
     };
   }
 
+  // Pins pulled from a board page belong to that board even when the
+  // embedded JSON omits the board name on each pin.
+  function tagPinsWithBoard(pins, boardName) {
+    return pins.map(p => (p.board ? p : { ...p, board: boardName || "" }));
+  }
+
+  // Which boards are worth a follow-up fetch: biggest first, capped so a
+  // huge profile does not hammer the proxies. Boards already fully
+  // fetched (fetched >= pinCount) are skipped.
+  function boardFetchPlan(boards, fetchedPins, cap) {
+    const limit = cap == null ? 15 : cap;
+    const have = {};
+    for (const p of fetchedPins || []) if (p.board) have[p.board] = (have[p.board] || 0) + 1;
+    return (boards || [])
+      .filter(b => b && b.url && b.pinCount > (have[b.name] || 0))
+      .slice()
+      .sort((a, b) => b.pinCount - a.pinCount)
+      .slice(0, limit);
+  }
+
   function pinsToCsvRows(pins) {
     const rows = [["title", "description", "image_url", "pin_url", "board"]];
     for (const p of pins) rows.push([p.title || "", p.description || "", p.image || "", p.link || "", p.board || ""]);
     return rows;
   }
 
-  return { TITLE_LIMIT, DESCRIPTION_LIMIT, parseCSV, toCSV, csvEscape, mapHeaders, isValidHttpUrl, validateRows, cleanRows, cropRect, fitRect, sanitizeFilename, uniqueName, crc32, createZip, formatBytes, parseProfileInput, proxyUrls, decodeEntities, bestImageUrl, originalImageUrl, parseRssPins, dedupePins, extractProfileData, profileAnalytics, pinsToCsvRows };
+  return { TITLE_LIMIT, DESCRIPTION_LIMIT, parseCSV, toCSV, csvEscape, mapHeaders, isValidHttpUrl, validateRows, cleanRows, cropRect, fitRect, sanitizeFilename, uniqueName, crc32, createZip, formatBytes, parseProfileInput, proxyUrls, decodeEntities, bestImageUrl, originalImageUrl, parseRssPins, dedupePins, extractProfileData, profileAnalytics, pinsToCsvRows, tagPinsWithBoard, boardFetchPlan };
 })();
 if (typeof globalThis !== "undefined") globalThis.PinForgeCore = PinForgeCore;
 // === PINFORGE CORE END ===
@@ -954,15 +974,31 @@ $("fetchProfile").addEventListener("click", async () => {
     try { combined += "\n" + await fetchViaProxies(url); }
     catch (err) { errors.push(err.message); }
   }
-  $("fetchProfile").disabled = false;
   if (!combined.trim()) {
+    $("fetchProfile").disabled = false;
     $("profileStatus").textContent = "Fetch failed (proxies blocked or rate-limited: " + errors.join("; ") + "). Use the paste fallback below — it always works.";
     return;
   }
   const data = C.extractProfileData(combined);
   profilePins = data.pins; profileBoards = data.boards;
+  renderProfile(`Profile fetched: ${profilePins.length} pin(s), ${profileBoards.length} board(s). Now fetching each board for more pins…`);
+  // A profile page only exposes a few recent pins logged out; each board
+  // page exposes its own pins, so walk the boards (biggest first, capped)
+  // and merge. Board failures are non-fatal — keep whatever we got.
+  const plan = C.boardFetchPlan(profileBoards, profilePins, 15);
+  let boardsDone = 0;
+  for (const board of plan) {
+    try {
+      const html = await fetchViaProxies(board.url);
+      const bd = C.extractProfileData(html);
+      profilePins = C.dedupePins(profilePins.concat(C.tagPinsWithBoard(bd.pins, board.name)));
+      boardsDone++;
+      renderProfile(`Fetched board ${boardsDone}/${plan.length} (${board.name}) — ${profilePins.length} pin(s) so far…`);
+    } catch { /* board fetch failed; continue with the rest */ }
+  }
+  $("fetchProfile").disabled = false;
   renderProfile(profilePins.length
-    ? `Fetched ${profilePins.length} pin(s) and ${profileBoards.length} board(s) for @${profileUser}. Pinterest limits logged-out data, so this may be partial — paste fallback can add more.`
+    ? `Fetched ${profilePins.length} pin(s) from ${profileBoards.length} board(s) for @${profileUser} (${boardsDone} board page(s) read). Pinterest limits logged-out data, so this may still be partial — paste fallback can add more.`
     : "Page fetched but no pins were exposed in it. Try the paste fallback with the profile page source.");
 });
 $("parsePaste").addEventListener("click", () => {

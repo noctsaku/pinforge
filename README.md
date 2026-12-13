@@ -24,10 +24,10 @@ No uploads, no sign-up, no tracking. Your images never leave your device; the im
 - Handles real-world CSV properly: quoted fields, commas and newlines inside quotes, CRLF, and BOM.
 
 ### 3 · Fetch a profile's pins → CSV + analytics
-- Enter any **public** Pinterest username or profile URL; PinForge fetches the profile page and its RSS feed through public CORS proxies (Pinterest blocks direct browser requests) and extracts pin titles, image links (upgraded to original size), pin links, and board names.
+- Enter any **public** Pinterest username or profile URL; PinForge fetches the profile page and its RSS feed through public CORS proxies (Pinterest blocks direct browser requests), then walks each board page it found (biggest first, up to 15 boards) to collect more pins, extracting pin titles, image links (upgraded to original size), pin links, and board names.
 - **Analytics:** pins fetched, board count, pins per board, and how many pins are missing a title, description, or image link.
 - **Export:** one CSV with `title,description,image_url,pin_url,board` columns.
-- **Honest limits:** Pinterest only exposes part of a profile to logged-out visitors (recent pins + first boards), and proxies can fail or rate-limit, so results can be partial. The **paste fallback** always works: paste a profile page source / RSS text and it is parsed locally, merging with anything already fetched.
+- **Honest limits:** Pinterest only exposes part of a profile to logged-out visitors (first boards, roughly the first 25 pins of a board), and proxies can fail or rate-limit, so results can be partial. The **paste fallback** always works: paste a profile page source / RSS text and it is parsed locally, merging with anything already fetched.
 
 ## Run it locally
 
@@ -48,7 +48,7 @@ The pure logic (CSV parsing/validation, crop/fit geometry, filename handling, CR
 node --test
 ```
 
-20 tests, zero dependencies. The generated ZIP is additionally verified against Python's `zipfile` during development.
+22 tests, zero dependencies. The generated ZIP is additionally verified against Python's `zipfile` during development.
 
 ## Privacy
 
