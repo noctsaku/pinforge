@@ -65,8 +65,8 @@ footer{max-width:1180px;margin:auto;padding:0 1.25rem 2.5rem;color:var(--muted);
 <body>
 <header>
   <div class="logo">Pin<span>Forge</span></div>
-  <p class="tag">Bulk Pinterest pin tool: resize a whole batch to pin size, stamp your watermark, download everything as one ZIP — then check your title &amp; description CSV before you upload. Everything runs in your browser; your images never leave your device.</p>
-  <div class="badges"><span class="badge">100% offline</span><span class="badge">No uploads</span><span class="badge">No sign-up</span><span class="badge">Free &amp; open source</span></div>
+  <p class="tag">Bulk Pinterest pin tool: resize a whole batch to pin size, stamp your watermark, download everything as one ZIP — check your title &amp; description CSV, or fetch a public profile's pins into a CSV with analytics. Image work runs in your browser; your images never leave your device.</p>
+  <div class="badges"><span class="badge">Image tools offline</span><span class="badge">No uploads</span><span class="badge">No sign-up</span><span class="badge">Free &amp; open source</span></div>
 </header>
 <main>
 <section aria-labelledby="h-images">
@@ -165,8 +165,32 @@ footer{max-width:1180px;margin:auto;padding:0 1.25rem 2.5rem;color:var(--muted);
     <tbody></tbody>
   </table></div>
 </section>
+<section aria-labelledby="h-profile">
+  <h2 id="h-profile">3 · Fetch a profile's pins → CSV + analytics</h2>
+  <p class="sub">Enter any <b>public</b> Pinterest username or profile URL. PinForge fetches the profile page and its RSS feed through public CORS proxies (Pinterest blocks direct browser requests), extracts pin titles, image links, pin links and boards, shows analytics, and exports everything as one CSV.</p>
+  <p class="sub"><b>Honest limits:</b> Pinterest only exposes part of a profile to logged-out visitors, and proxies can fail or rate-limit — so results may be partial, and some titles/descriptions may be missing. If fetching fails, use the paste fallback below: open the profile, view page source (or the RSS feed), copy all, paste it here — parsing then happens locally and always works.</p>
+  <div class="row" style="grid-template-columns:1fr auto;align-items:end">
+    <label>Pinterest username or profile URL<input id="profileInput" type="text" placeholder="Noctzoro  or  https://www.pinterest.com/Noctzoro/"></label>
+    <button id="fetchProfile">Fetch pins</button>
+  </div>
+  <p class="status" id="profileStatus" role="status"></p>
+  <label style="margin-top:.6rem">Paste fallback — profile page source / RSS text
+    <textarea id="pasteSource" spellcheck="false" placeholder="Paste the profile page source or feed.rss content here, then click Parse pasted data"></textarea>
+  </label>
+  <div class="btnrow" style="margin-top:.8rem">
+    <button id="parsePaste" class="ghost">Parse pasted data</button>
+    <button id="profileCsv" disabled>Download pins CSV</button>
+    <button id="profileClear" class="ghost" disabled>Clear results</button>
+  </div>
+  <div class="summary" id="profileSummary" role="status"></div>
+  <div id="boardStats" style="margin-top:.6rem;color:var(--muted)"></div>
+  <div style="overflow-x:auto"><table id="profileTable" hidden>
+    <thead><tr><th>#</th><th>Image</th><th>Title</th><th>Description</th><th>Board</th><th>Pin link</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
 </main>
-<footer>PinForge is free and open source (MIT). It runs entirely in this page — close the tab and nothing of yours remains anywhere. Made by <a href="https://github.com/noctsaku">Sakura (@noctsaku)</a>.</footer>
+<footer>PinForge is free and open source (MIT). Image and CSV tools run entirely in this page; profile fetching uses public CORS proxies and only reads public data. Made by <a href="https://github.com/noctsaku">Sakura (@noctsaku)</a>.</footer>
 
 <script>
 "use strict";
@@ -407,7 +431,175 @@ const PinForgeCore = (() => {
     return (n / (1024 * 1024)).toFixed(2) + " MB";
   }
 
-  return { TITLE_LIMIT, DESCRIPTION_LIMIT, parseCSV, toCSV, csvEscape, mapHeaders, isValidHttpUrl, validateRows, cleanRows, cropRect, fitRect, sanitizeFilename, uniqueName, crc32, createZip, formatBytes };
+
+  // ---- Profile pin extraction ----
+  function parseProfileInput(input) {
+    const raw = String(input == null ? "" : input).trim();
+    if (!raw) return null;
+    let user = raw.replace(/^@/, "");
+    const urlMatch = raw.match(/pinterest\.[a-z.]+\/([^/?#\s]+)/i);
+    if (urlMatch) user = decodeURIComponent(urlMatch[1]);
+    user = user.replace(/\/+$/, "");
+    if (!/^[A-Za-z0-9_.-]{1,60}$/.test(user)) return null;
+    if (/^(pin|search|ideas|today|settings|login|signup)$/i.test(user)) return null;
+    return { username: user, profileUrl: `https://www.pinterest.com/${user}/`, rssUrl: `https://www.pinterest.com/${user}/feed.rss` };
+  }
+
+  function proxyUrls(targetUrl) {
+    const enc = encodeURIComponent(targetUrl);
+    return [
+      `https://api.allorigins.win/raw?url=${enc}`,
+      `https://corsproxy.io/?url=${enc}`,
+      `https://api.codetabs.com/v1/proxy?quest=${enc}`
+    ];
+  }
+
+  function decodeEntities(s) {
+    return String(s == null ? "" : s)
+      .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&").trim();
+  }
+
+  function bestImageUrl(images) {
+    if (!images || typeof images !== "object") return "";
+    let best = "", bestArea = -1;
+    const consider = v => {
+      if (!v || typeof v !== "object" || typeof v.url !== "string") return;
+      const area = (v.width || 0) * (v.height || 0);
+      if (area >= bestArea) { bestArea = area; best = v.url; }
+    };
+    if (Array.isArray(images)) images.forEach(consider);
+    else Object.values(images).forEach(consider);
+    return best;
+  }
+
+  function originalImageUrl(url) {
+    // pinimg size segment (236x, 474x, 736x...) -> originals for full size
+    return String(url || "").replace(/(i\.pinimg\.com\/)\d+x\//, "$1originals/");
+  }
+
+  // Recursively collect pin-like and board-like objects from parsed JSON.
+  function collectFromJson(node, pins, boards, depth) {
+    if (!node || typeof node !== "object" || depth > 14) return;
+    if (Array.isArray(node)) { node.forEach(v => collectFromJson(v, pins, boards, depth + 1)); return; }
+    const id = node.id != null ? String(node.id) : "";
+    const img = bestImageUrl(node.images) || (typeof node.image_cover_url === "string" && node.pin_count === undefined ? node.image_cover_url : "");
+    if (/^\d{10,}$/.test(id) && img && node.pin_count === undefined) {
+      pins.push({
+        id,
+        title: decodeEntities(node.grid_title || node.title || node.closeup_unified_title || ""),
+        description: decodeEntities(node.closeup_unified_description || node.description || ""),
+        image: originalImageUrl(img),
+        link: `https://www.pinterest.com/pin/${id}/`,
+        board: node.board && node.board.name ? decodeEntities(node.board.name) : ""
+      });
+    }
+    if (typeof node.name === "string" && node.pin_count !== undefined && typeof node.url === "string") {
+      boards.push({ name: decodeEntities(node.name), pinCount: Number(node.pin_count) || 0, url: "https://www.pinterest.com" + node.url });
+    }
+    for (const v of Object.values(node)) collectFromJson(v, pins, boards, depth + 1);
+  }
+
+  function extractEmbeddedJson(text) {
+    const out = [];
+    const re = /<script[^>]*type="application\/json"[^>]*>([\s\S]*?)<\/script>/gi;
+    let m;
+    while ((m = re.exec(text))) { try { out.push(JSON.parse(m[1])); } catch {} }
+    const trimmed = text.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) { try { out.push(JSON.parse(trimmed)); } catch {} }
+    return out;
+  }
+
+  function parseRssPins(text) {
+    const pins = [];
+    const items = String(text).match(/<item>[\s\S]*?<\/item>/gi) || [];
+    for (const item of items) {
+      const pick = tag => { const mm = item.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "i")); return mm ? decodeEntities(mm[1].replace(/<!\[CDATA\[|\]\]>/g, "")) : ""; };
+      const link = pick("link");
+      const idMatch = link.match(/\/pin\/(\d+)/);
+      const descRaw = pick("description");
+      const imgMatch = descRaw.match(/https?:\/\/i\.pinimg\.com\/[^\s"'<>]+/);
+      pins.push({
+        id: idMatch ? idMatch[1] : link,
+        title: pick("title"),
+        description: decodeEntities(descRaw.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim(),
+        image: imgMatch ? originalImageUrl(imgMatch[0]) : "",
+        link, board: ""
+      });
+    }
+    return pins;
+  }
+
+  function parsePinLinksFallback(text) {
+    const pins = [];
+    const seen = new Set();
+    const re = /pinterest\.[a-z.]+\/pin\/(\d{10,})/gi;
+    let m;
+    while ((m = re.exec(text))) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]);
+      pins.push({ id: m[1], title: "", description: "", image: "", link: `https://www.pinterest.com/pin/${m[1]}/`, board: "" });
+    }
+    return pins;
+  }
+
+  function dedupePins(pins) {
+    const byId = new Map();
+    for (const pin of pins) {
+      const key = pin.id || pin.link;
+      if (!key) continue;
+      const prev = byId.get(key);
+      if (!prev) { byId.set(key, { ...pin }); continue; }
+      for (const f of ["title", "description", "image", "link", "board"]) if (!prev[f] && pin[f]) prev[f] = pin[f];
+    }
+    return [...byId.values()];
+  }
+
+  function dedupeBoards(boards) {
+    const byUrl = new Map();
+    for (const b of boards) {
+      const prev = byUrl.get(b.url);
+      if (!prev || b.pinCount > prev.pinCount) byUrl.set(b.url, b);
+    }
+    return [...byUrl.values()].sort((a, b) => b.pinCount - a.pinCount);
+  }
+
+  // Main entry: accepts profile HTML, RSS XML, raw JSON, or a mix concatenated.
+  function extractProfileData(text) {
+    const src = String(text == null ? "" : text);
+    let pins = [], boards = [];
+    for (const json of extractEmbeddedJson(src)) collectFromJson(json, pins, boards, 0);
+    pins = pins.concat(parseRssPins(src));
+    if (!pins.length) pins = parsePinLinksFallback(src);
+    pins = dedupePins(pins);
+    boards = dedupeBoards(boards);
+    return { pins, boards };
+  }
+
+  function profileAnalytics(pins, boards) {
+    const perBoard = {};
+    for (const b of boards) perBoard[b.name] = b.pinCount;
+    for (const pin of pins) if (pin.board && perBoard[pin.board] === undefined) perBoard[pin.board] = pins.filter(p => p.board === pin.board).length;
+    return {
+      totalPins: pins.length,
+      totalBoards: boards.length,
+      boardPinSum: boards.reduce((n, b) => n + b.pinCount, 0),
+      pinsPerBoard: perBoard,
+      missingTitle: pins.filter(p => !p.title.trim()).length,
+      missingDescription: pins.filter(p => !p.description.trim()).length,
+      missingImage: pins.filter(p => !p.image).length,
+      withImage: pins.filter(p => p.image).length
+    };
+  }
+
+  function pinsToCsvRows(pins) {
+    const rows = [["title", "description", "image_url", "pin_url", "board"]];
+    for (const p of pins) rows.push([p.title || "", p.description || "", p.image || "", p.link || "", p.board || ""]);
+    return rows;
+  }
+
+  return { TITLE_LIMIT, DESCRIPTION_LIMIT, parseCSV, toCSV, csvEscape, mapHeaders, isValidHttpUrl, validateRows, cleanRows, cropRect, fitRect, sanitizeFilename, uniqueName, crc32, createZip, formatBytes, parseProfileInput, proxyUrls, decodeEntities, bestImageUrl, originalImageUrl, parseRssPins, dedupePins, extractProfileData, profileAnalytics, pinsToCsvRows };
 })();
 if (typeof globalThis !== "undefined") globalThis.PinForgeCore = PinForgeCore;
 // === PINFORGE CORE END ===
@@ -708,6 +900,89 @@ $("report").addEventListener("click", () => {
   const rows = [["row", "title", "title_chars", "description_chars", "link", "level", "issues"]];
   for (const r of lastCsvCheck.results) rows.push([r.row, r.title, r.titleChars, r.descChars, r.link, r.level, r.issues.join("; ")]);
   download(new Blob([C.toCSV(rows)], { type: "text/csv" }), "pinforge-report.csv");
+});
+
+// ---- Profile fetch ----
+let profilePins = [], profileBoards = [], profileUser = "";
+async function fetchViaProxies(url) {
+  let lastErr = null;
+  for (const proxy of C.proxyUrls(url)) {
+    try {
+      const res = await fetch(proxy, { signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const text = await res.text();
+      if (text.length < 200) throw new Error("empty response");
+      return text;
+    } catch (err) { lastErr = err; }
+  }
+  throw lastErr || new Error("all proxies failed");
+}
+function renderProfile(note) {
+  const a = C.profileAnalytics(profilePins, profileBoards);
+  $("profileSummary").innerHTML = profilePins.length || profileBoards.length
+    ? `<span><b>${a.totalPins}</b> pins fetched</span><span><b>${a.totalBoards}</b> boards</span><span><b>${a.boardPinSum}</b> pins across boards</span><span><b>${a.withImage}</b> with image link</span><span><b>${a.missingTitle}</b> missing title</span><span><b>${a.missingDescription}</b> missing description</span>`
+    : "";
+  const stats = Object.entries(a.pinsPerBoard).sort((x, y) => y[1] - x[1]);
+  $("boardStats").textContent = stats.length ? "Pins per board: " + stats.map(([n, c]) => `${n} (${c})`).join(" · ") : "";
+  const table = $("profileTable"), tbody = table.querySelector("tbody");
+  tbody.innerHTML = "";
+  profilePins.forEach((pin, i) => {
+    const tr = document.createElement("tr");
+    const tdIdx = document.createElement("td"); tdIdx.textContent = i + 1;
+    const tdImg = document.createElement("td");
+    if (pin.image) { const img = document.createElement("img"); img.src = pin.image; img.alt = ""; img.loading = "lazy"; img.style.cssText = "width:54px;height:72px;object-fit:cover;border-radius:8px"; tdImg.appendChild(img); }
+    else tdImg.textContent = "—";
+    const mk = v => { const td = document.createElement("td"); td.textContent = v || "—"; return td; };
+    const tdLink = document.createElement("td");
+    if (pin.link) { const aEl = document.createElement("a"); aEl.href = pin.link; aEl.target = "_blank"; aEl.rel = "noopener"; aEl.textContent = "Open pin"; tdLink.appendChild(aEl); }
+    tr.append(tdIdx, tdImg, mk(pin.title), mk(pin.description), mk(pin.board), tdLink);
+    tbody.appendChild(tr);
+  });
+  table.hidden = profilePins.length === 0;
+  $("profileCsv").disabled = profilePins.length === 0;
+  $("profileClear").disabled = !(profilePins.length || profileBoards.length);
+  if (note) $("profileStatus").textContent = note;
+}
+$("fetchProfile").addEventListener("click", async () => {
+  const parsed = C.parseProfileInput($("profileInput").value);
+  if (!parsed) { $("profileStatus").textContent = "Enter a valid Pinterest username or profile URL."; return; }
+  profileUser = parsed.username;
+  $("fetchProfile").disabled = true;
+  $("profileStatus").textContent = `Fetching @${profileUser} via CORS proxies…`;
+  let combined = "", errors = [];
+  for (const url of [parsed.profileUrl, parsed.rssUrl]) {
+    try { combined += "\n" + await fetchViaProxies(url); }
+    catch (err) { errors.push(err.message); }
+  }
+  $("fetchProfile").disabled = false;
+  if (!combined.trim()) {
+    $("profileStatus").textContent = "Fetch failed (proxies blocked or rate-limited: " + errors.join("; ") + "). Use the paste fallback below — it always works.";
+    return;
+  }
+  const data = C.extractProfileData(combined);
+  profilePins = data.pins; profileBoards = data.boards;
+  renderProfile(profilePins.length
+    ? `Fetched ${profilePins.length} pin(s) and ${profileBoards.length} board(s) for @${profileUser}. Pinterest limits logged-out data, so this may be partial — paste fallback can add more.`
+    : "Page fetched but no pins were exposed in it. Try the paste fallback with the profile page source.");
+});
+$("parsePaste").addEventListener("click", () => {
+  const text = $("pasteSource").value;
+  if (!text.trim()) { $("profileStatus").textContent = "Paste the profile page source or RSS text first."; return; }
+  const data = C.extractProfileData(text);
+  profilePins = C.dedupePins(profilePins.concat(data.pins));
+  const seen = new Map(profileBoards.map(b => [b.url, b]));
+  data.boards.forEach(b => { if (!seen.has(b.url) || b.pinCount > seen.get(b.url).pinCount) seen.set(b.url, b); });
+  profileBoards = [...seen.values()].sort((a, b) => b.pinCount - a.pinCount);
+  renderProfile(`Parsed pasted data: now ${profilePins.length} pin(s), ${profileBoards.length} board(s) total.`);
+});
+$("profileCsv").addEventListener("click", () => {
+  if (!profilePins.length) return;
+  download(new Blob([C.toCSV(C.pinsToCsvRows(profilePins))], { type: "text/csv" }),
+    `${C.sanitizeFilename(profileUser || "pinterest", "pinterest")}-pins.csv`);
+});
+$("profileClear").addEventListener("click", () => {
+  profilePins = []; profileBoards = []; profileUser = "";
+  renderProfile("Cleared.");
 });
 </script>
 </body>

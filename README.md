@@ -1,10 +1,10 @@
 # PinForge
 
-**Bulk Pinterest pin tool that runs entirely in your browser.** Resize a whole batch of images to pin size, stamp your watermark, download everything as one ZIP — then check your title & description CSV before you upload it to Pinterest.
+**Bulk Pinterest pin tool that runs entirely in your browser.** Resize a whole batch of images to pin size, stamp your watermark, download everything as one ZIP, check your title & description CSV before upload — or fetch a public profile's pins into a CSV with analytics.
 
 👉 **Use it live:** https://noctsaku.github.io/pinforge/
 
-No uploads, no sign-up, no tracking. Your images never leave your device, and the page works offline once loaded.
+No uploads, no sign-up, no tracking. Your images never leave your device; the image and CSV tools work offline once loaded.
 
 ## Features
 
@@ -22,6 +22,12 @@ No uploads, no sign-up, no tracking. Your images never leave your device, and th
 - Warns about titles/descriptions that are too short to carry search keywords.
 - Downloads: a **template CSV**, a **cleaned CSV** (trimmed, empties and duplicate titles removed), and a per-row **report CSV**.
 - Handles real-world CSV properly: quoted fields, commas and newlines inside quotes, CRLF, and BOM.
+
+### 3 · Fetch a profile's pins → CSV + analytics
+- Enter any **public** Pinterest username or profile URL; PinForge fetches the profile page and its RSS feed through public CORS proxies (Pinterest blocks direct browser requests) and extracts pin titles, image links (upgraded to original size), pin links, and board names.
+- **Analytics:** pins fetched, board count, pins per board, and how many pins are missing a title, description, or image link.
+- **Export:** one CSV with `title,description,image_url,pin_url,board` columns.
+- **Honest limits:** Pinterest only exposes part of a profile to logged-out visitors (recent pins + first boards), and proxies can fail or rate-limit, so results can be partial. The **paste fallback** always works: paste a profile page source / RSS text and it is parsed locally, merging with anything already fetched.
 
 ## Run it locally
 
@@ -42,11 +48,11 @@ The pure logic (CSV parsing/validation, crop/fit geometry, filename handling, CR
 node --test
 ```
 
-14 tests, zero dependencies. The generated ZIP is additionally verified against Python's `zipfile` during development.
+20 tests, zero dependencies. The generated ZIP is additionally verified against Python's `zipfile` during development.
 
 ## Privacy
 
-Everything happens locally in the page: image processing uses the Canvas API, the ZIP is assembled in memory, and CSV checking is plain string work. Close the tab and nothing of yours remains anywhere.
+Image processing (Canvas API), ZIP assembly, and CSV checking happen locally in the page. Profile fetching reads only public Pinterest data, via public CORS proxies; nothing is sent anywhere else.
 
 ## License
 
