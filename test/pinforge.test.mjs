@@ -145,3 +145,67 @@ test("isValidHttpUrl", () => {
   assert.ok(!C.isValidHttpUrl("javascript:alert(1)"));
   assert.ok(!C.isValidHttpUrl(""));
 });
+
+test("parseProfileInput accepts username, @handle and URLs", () => {
+  assert.equal(C.parseProfileInput("Noctzoro").username, "Noctzoro");
+  assert.equal(C.parseProfileInput("@noctzoro").profileUrl, "https://www.pinterest.com/noctzoro/");
+  assert.equal(C.parseProfileInput("https://www.pinterest.com/Noctzoro/").rssUrl, "https://www.pinterest.com/Noctzoro/feed.rss");
+  assert.equal(C.parseProfileInput("https://in.pinterest.com/Noctzoro/boa-hancock/").username, "Noctzoro");
+  assert.equal(C.parseProfileInput(""), null);
+  assert.equal(C.parseProfileInput("https://www.pinterest.com/pin/1234567890123/"), null);
+  assert.equal(C.parseProfileInput("not a user!"), null);
+});
+
+test("proxyUrls builds CORS proxy chain", () => {
+  const urls = C.proxyUrls("https://www.pinterest.com/Noctzoro/");
+  assert.equal(urls.length, 3);
+  assert.ok(urls.every(u => u.includes(encodeURIComponent("https://www.pinterest.com/Noctzoro/"))));
+});
+
+test("extractProfileData parses embedded JSON pins and boards", () => {
+  const data = { resources: { x: { data: [
+    { id: "997758492469879341", grid_title: "Purple Dress &amp; Boa", closeup_unified_description: "A pin", images: { "236x": { url: "https://i.pinimg.com/236x/aa/bb.jpg", width: 236, height: 300 }, orig: { url: "https://i.pinimg.com/originals/aa/bb.jpg", width: 1000, height: 1500 } }, board: { name: "Boa Hancock" } },
+    { name: "Boa Hancock", pin_count: 12, url: "/noctzoro/boa-hancock/" },
+    { name: "IRL mommies", pin_count: 271, url: "/noctzoro/irl-mommies/" }
+  ] } } };
+  const html = `<html><script id="__PWS_INITIAL_PROPS__" type="application/json">${JSON.stringify(data)}</script></html>`;
+  const { pins, boards } = C.extractProfileData(html);
+  assert.equal(pins.length, 1);
+  assert.equal(pins[0].title, "Purple Dress & Boa");
+  assert.equal(pins[0].image, "https://i.pinimg.com/originals/aa/bb.jpg");
+  assert.equal(pins[0].link, "https://www.pinterest.com/pin/997758492469879341/");
+  assert.equal(pins[0].board, "Boa Hancock");
+  assert.equal(boards.length, 2);
+  assert.equal(boards[0].name, "IRL mommies");
+});
+
+test("extractProfileData parses RSS and dedupes/merges", () => {
+  const rss = `<rss><channel><item><title> </title><link>https://www.pinterest.com/pin/997758492469893074/</link><description>&lt;a href="x"&gt;&lt;img src="https://i.pinimg.com/236x/2c/58/40.jpg"&gt;&lt;/a&gt;</description></item></channel></rss>`;
+  const { pins } = C.extractProfileData(rss);
+  assert.equal(pins.length, 1);
+  assert.equal(pins[0].image, "https://i.pinimg.com/originals/2c/58/40.jpg");
+  const merged = C.dedupePins([{ id: "1", title: "", description: "", image: "", link: "l", board: "" }, { id: "1", title: "T", description: "", image: "i", link: "l", board: "B" }]);
+  assert.deepEqual(merged, [{ id: "1", title: "T", description: "", image: "i", link: "l", board: "B" }]);
+});
+
+test("profileAnalytics and pinsToCsvRows", () => {
+  const pins = [
+    { id: "1", title: "A", description: "d", image: "i", link: "l1", board: "B1" },
+    { id: "2", title: "", description: "", image: "", link: "l2", board: "" }
+  ];
+  const boards = [{ name: "B1", pinCount: 10, url: "u" }, { name: "B2", pinCount: 5, url: "u2" }];
+  const a = C.profileAnalytics(pins, boards);
+  assert.equal(a.totalPins, 2); assert.equal(a.totalBoards, 2);
+  assert.equal(a.boardPinSum, 15); assert.equal(a.missingTitle, 1);
+  assert.equal(a.missingDescription, 1); assert.equal(a.withImage, 1);
+  assert.equal(a.pinsPerBoard.B1, 10);
+  const rows = C.pinsToCsvRows(pins);
+  assert.deepEqual(rows[0], ["title", "description", "image_url", "pin_url", "board"]);
+  assert.deepEqual(C.parseCSV(C.toCSV(rows)), rows);
+});
+
+test("extractProfileData falls back to pin links in raw text", () => {
+  const { pins } = C.extractProfileData("see https://www.pinterest.com/pin/997758492469879341/ and again /pin/997758492469879341/");
+  assert.equal(pins.length, 1);
+  assert.equal(C.extractProfileData("nothing here").pins.length, 0);
+});
